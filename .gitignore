@@ -11,3 +11,6 @@ data/
 eval/out/
 docs/frames/
 docs/*.mp4
+
+# TypeScript incremental build cache
+*.tsbuildinfo
