@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+out/
+*.log
+data/
+.env
+.env.local
+.models/
+.DS_Store
+eval/out/
+docs/frames/
+docs/*.mp4

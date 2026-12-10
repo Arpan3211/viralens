@@ -1,0 +1,26 @@
+{
+  "name": "marginalia",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Chat with your documents, with receipts.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "setup": "npm install && node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs --prod",
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "test": "npm run test --workspace @marginalia/api",
+    "typecheck": "npm run typecheck --workspace @marginalia/api && npm run typecheck --workspace @marginalia/web",
+    "eval": "npm run eval --workspace @marginalia/api",
+    "build": "npm run build --workspace @marginalia/web"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}
