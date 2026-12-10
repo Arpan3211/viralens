@@ -206,6 +206,25 @@ export async function* answerQuestion(
     yield { type: 'done', payload: refusal('no-citations', { grounding }) };
     return;
   }
+  // No strong citation at all: the answer is about the documents rather than in
+  // them. This is the shape of a guess, so it is withheld like one. It catches
+  // the case a lexical grounding check cannot: a question whose words appear in
+  // the document without the document answering it ("who is the chief
+  // executive" against a page of job titles).
+  if (!citations.some((citation) => citation.support === 'strong')) {
+    yield {
+      type: 'done',
+      payload: finish({
+        answer: text.trim(),
+        refused: true,
+        refusalReason: 'ungrounded',
+        citations,
+        sources: sourcePassages,
+        grounding,
+      }),
+    };
+    return;
+  }
   if (grounding.totalSentences >= 2 && grounding.ratio < 0.35) {
     yield {
       type: 'done',

@@ -238,7 +238,12 @@ properly.
 1. **The grounding check is lexical.** `supportScore` compares vocabulary, not meaning. A sentence
    that is fluent, plausible and uses the right words while inverting the claim ("may" read as
    "must") will score as supported. This is the single biggest correctness hole, and the fix is a
-   second model pass that grades each claim against its passage.
+   second model pass that grades each claim against its passage. The same hole lets through a
+   question whose words are all in the document without the document answering it: ask who the
+   chief executive is and the reader quotes the page of job titles and the parties block. Without a
+   model key the reader has no way to know the name is missing, so the answer is shown with the
+   weakly supported parts labelled rather than refused. With a key, an answer whose citations are
+   all weak is withheld.
 2. **Table extraction is a heuristic.** Aligned runs of cells, with a multi-column guard. A borderless
    table with ragged columns, a table inside a table, or a spreadsheet printed to PDF will degrade.
    Degradation is usually visible (rows run together) but not always.
