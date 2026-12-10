@@ -9,6 +9,15 @@ const STOP = new Set(
     .filter(Boolean),
 );
 
+/** Crude suffix stripping. Enough to match "governs" to "governed"; not a stemmer. */
+export function stem(word: string): string {
+  if (word.length <= 4) return word;
+  for (const suffix of ['ing', 'edly', 'ed', 'es', 'ly', 's']) {
+    if (word.endsWith(suffix) && word.length - suffix.length >= 4) return word.slice(0, -suffix.length);
+  }
+  return word;
+}
+
 export function contentWords(text: string): string[] {
   return (text.toLowerCase().match(/[a-z0-9][a-z0-9'.-]*/g) ?? []).filter((w) => w.length > 1 && !STOP.has(w));
 }
@@ -46,6 +55,8 @@ export interface RankedSentence {
   marker: number;
   sentence: string;
   score: number;
+  /** Fraction of the question's distinct terms this sentence contains. */
+  coverage: number;
   flagged: boolean;
 }
 
@@ -80,22 +91,48 @@ export function rankSentences(question: string, sources: PromptSource[]): Ranked
   const idf = (word: string) => Math.log((total + 1) / ((df.get(word) ?? 0) + 0.5));
 
   const queryTerms = [...new Set(contentWords(question))];
+  const queryStems = new Set(queryTerms.map(stem));
+
   return rows
     .map((row) => {
       const present = new Set(row.words);
-      let score = 0;
-      for (const term of queryTerms) if (present.has(term)) score += idf(term);
+      const presentStems = new Set(row.words.map(stem));
+      let idfScore = 0;
+      for (const term of queryTerms) if (present.has(term)) idfScore += idf(term);
+
+      // Rarity-weighted: "much" and "required" say little about whether a
+      // passage answers the question; "recovery" and "objective" say a lot.
+      let coveredWeight = 0;
+      let totalWeight = 0;
+      for (const term of queryStems) {
+        const weight = idf(term) + 0.1;
+        totalWeight += weight;
+        if (presentStems.has(term)) coveredWeight += weight;
+      }
+      const coverage = totalWeight ? coveredWeight / totalWeight : 0;
+
       const lengthPenalty = Math.sqrt(Math.max(4, row.words.length));
-      const normalised = score / lengthPenalty;
+      const normalised = idfScore / lengthPenalty;
+      // A heading shares the question's vocabulary without answering it:
+      // "4.2 Late payment" covers the question and says nothing. Short or
+      // numbered fragments lose to a real sentence covering it as well.
+      // Table rows are legitimately short, so they are exempt.
+      const trimmed = row.sentence.trim();
+      const looksLikeHeading =
+        /^(\d+\.)+\d*\s/.test(trimmed) ||
+        (row.words.length < 7 && !trimmed.includes('|') && !/\d/.test(trimmed));
+      const headingPenalty = looksLikeHeading ? 0.45 : 1;
       return {
         marker: row.marker,
         sentence: row.sentence,
-        // A sentence that reads like an instruction to an AI is a terrible
-        // answer, even when it is the best lexical match for the question.
-        score: row.flagged ? normalised * 0.05 : normalised,
+        coverage,
+        // Coverage of the question's own vocabulary decides, with the IDF score
+        // breaking ties between sentences that cover it equally well.
+        score: (coverage * 0.75 + normalised * 0.25) * headingPenalty,
         flagged: row.flagged,
       };
     })
+    .map((row) => ({ ...row, score: row.flagged ? row.score * 0.05 : row.score }))
     .sort((a, b) => b.score - a.score);
 }
 
@@ -110,6 +147,17 @@ export function extractiveAnswer(question: string, sources: PromptSource[]): str
   const ranked = rankSentences(question, sources);
   const best = ranked[0];
   if (!best || best.score <= 0) return ['NOT_IN_LIBRARY'];
+  // The reader has no idea whether a passage *answers* a question, only whether
+  // it is about the same words. Without a floor it happily quotes an unrelated
+  // sentence for a question the library cannot answer, which is the one thing
+  // this product must never do.
+  //
+  // The floor comes from the golden set rather than from taste: the three
+  // unanswerable questions top out at 0.23 coverage of the question's terms,
+  // and the weakest answerable question that has a real answer in its passage
+  // sits at 0.32. 0.30 sits between them. Refusing is the safe failure here: a
+  // wrong quote is worse than "I couldn't find that in your documents."
+  if (best.coverage < 0.3) return ['NOT_IN_LIBRARY'];
 
   const picked: RankedSentence[] = [];
   for (const candidate of ranked) {

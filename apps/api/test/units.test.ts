@@ -5,6 +5,7 @@ import { buildBlocks, tableToMarkdown } from '../src/ingest/blocks.ts';
 import { scanForInjection } from '../src/ingest/scanner.ts';
 import type { Line, Page } from '../src/ingest/pdf.ts';
 import type { PromptSource } from '../src/ai/prompts.ts';
+import { extractiveAnswer, rankSentences } from '../src/ai/extractive.ts';
 
 function source(marker: number, content: string): PromptSource {
   return { marker, chunkId: `c${marker}`, documentId: 'd1', versionId: 'v1', title: 'Doc', versionNo: 1, page: marker, pageTo: marker, kind: 'text', content };
@@ -91,6 +92,26 @@ describe('isRefusal', () => {
     expect(isRefusal('NOT_IN_LIBRARY')).toBe(true);
     expect(isRefusal('I could not find that in the documents.')).toBe(true);
     expect(isRefusal('The fee is 25% [1].')).toBe(false);
+  });
+});
+
+describe('extractive reader', () => {
+  const passage = (text: string) => [source(1, text)];
+
+  it('refuses a question the passage does not cover', () => {
+    const sources = passage(
+      'Undisputed invoices not paid by the due date accrue interest at 1.5% per month, compounding monthly.',
+    );
+    const [answer] = extractiveAnswer('What is the chief executive’s home address?', sources);
+    expect(answer).toBe('NOT_IN_LIBRARY');
+  });
+
+  it('prefers a sentence that carries the answer over a heading that shares its words', () => {
+    const sources = passage(
+      '4.2 Late payment. Undisputed invoices not paid by the due date accrue interest at 1.5% per month.',
+    );
+    const ranked = rankSentences('What is the late payment interest rate?', sources);
+    expect(ranked[0].sentence).toContain('1.5%');
   });
 });
 

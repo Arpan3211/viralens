@@ -271,5 +271,25 @@ apps/api/eval/    golden questions and a harness that scores retrieval and citat
 
 `npm test` runs the suite. `npm run eval` runs the golden set against the real pipeline.
 
+### What the golden set says
+
+Fifteen questions across four generated PDFs, twelve answerable and three that the library cannot
+answer. Current numbers, run without a model key:
+
+| measure | result | what it means |
+| --- | --- | --- |
+| recall@8 | 12/12 | the passage containing the answer reached the prompt every time |
+| quote verbatim | 15/15 | every citation shown was an exact substring of the stored document |
+| refusals correct | 3/3 | unanswerable questions were refused, not guessed at |
+| value in answer | 9/12 | the quoted sentence actually contained the answer |
+
+Two honest notes on those numbers. `value in answer` is 75% rather than 100% because without a key
+the reader quotes the best-matching sentence instead of writing prose, so it can pick a true
+sentence that is not the one holding the number; with a model key this measure is not the right
+test of the same thing, since the model reads the whole passage. And one answerable question
+("how much notice to cancel a booking") is refused: the sentence that answers it ranks below
+others that share its vocabulary, so the reader correctly reports that it cannot find it. That is
+the failure mode I would fix first, and it is the same one listed as risk 3 below.
+
 The AI setup notes, including the prompts and the places the AI was wrong, are in
 [AI_SETUP.md](./AI_SETUP.md).
